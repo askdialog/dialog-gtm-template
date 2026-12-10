@@ -143,16 +143,19 @@ if (COMMERCE_EVENTS.indexOf(event) !== -1) {
   track(event);
 }
 
-if (!trackingOnly) {
-  // The product variable may change after navigation, even after the loader has run.
-  dialog('config', { apiKey: data.apiKey, productId: data.productId });
+if (trackingOnly) {
+  injectScript(TRACKER_URL, data.gtmOnSuccess, data.gtmOnFailure, TRACKER_URL);
+  return;
 }
 
-// Let the tracker start before the Dialog loader ensures it is running.
-const onTrackerLoaded = trackingOnly ? data.gtmOnSuccess : () => {
+// The product variable may change after navigation, even after the loader has run.
+dialog('config', { apiKey: data.apiKey, productId: data.productId });
+
+// Give the tracker a head start without making the surfaces depend on it loading.
+const loadDialog = () => {
   injectScript(DIALOG_URL, data.gtmOnSuccess, data.gtmOnFailure, DIALOG_URL);
 };
-injectScript(TRACKER_URL, onTrackerLoaded, data.gtmOnFailure, TRACKER_URL);
+injectScript(TRACKER_URL, loadDialog, loadDialog, TRACKER_URL);
 
 
 ___WEB_PERMISSIONS___
