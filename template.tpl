@@ -22,7 +22,7 @@ ___INFO___
     "id": "brand_dummy",
     "displayName": "Dialog"
   },
-  "description": "Runs Dialog on your store: the assistant, the product block, and the measurement of the GA4 e-commerce events your store pushes to the dataLayer, sent only while GTM reports analytics_storage as granted. Fire it on Initialization - All Pages, History Change, and a custom event matching view_item_list, view_item, add_to_cart, remove_from_cart, view_cart, begin_checkout, add_shipping_info, add_payment_info and purchase.",
+  "description": "Measures the GA4 e-commerce events your store pushes to the dataLayer while GTM reports analytics_storage as granted. Use Tracking only to measure without showing the assistant or the product block. Fire it on Initialization - All Pages, History Change, and a custom event matching view_item_list, view_item, add_to_cart, remove_from_cart, view_cart, begin_checkout, add_shipping_info, add_payment_info and purchase.",
   "containerContexts": [
     "WEB"
   ]
@@ -53,8 +53,8 @@ ___TEMPLATE_PARAMETERS___
   },
   {
     "type": "SELECT",
-    "name": "hideDialog",
-    "displayName": "Hide Dialog",
+    "name": "trackingOnly",
+    "displayName": "Tracking only",
     "macrosInSelect": true,
     "selectItems": [
       {
@@ -68,7 +68,7 @@ ___TEMPLATE_PARAMETERS___
     ],
     "simpleValueType": true,
     "defaultValue": "false",
-    "help": "Yes shows neither the assistant nor the product block; measurement continues. For A/B tests, use a variable returning true or false."
+    "help": "Choose Yes to measure your store without showing the assistant or product block."
   }
 ]
 
@@ -84,15 +84,11 @@ const injectScript = require('injectScript');
 const isConsentGranted = require('isConsentGranted');
 const templateStorage = require('templateStorage');
 
-const SCRIPT_URL = 'https://cdn.askdialog.com/assets/dialog.js';
-const PRODUCER = 'gtm';
+const TRACKER_URL = 'https://cdn.askdialog.com/assets/tracker.js';
+const DIALOG_URL = 'https://cdn.askdialog.com/assets/dialog.js';
+const SOURCE = 'gtm';
 const CONSENT_SET_UP_KEY = 'consentSetUp';
 const ANALYTICS_STORAGE = 'analytics_storage';
-const CONFIG_COMMAND = 'config';
-const CONSENT_COMMAND = 'consent';
-const EVENT_COMMAND = 'event';
-const CONSENT_GRANTED = 'granted';
-const CONSENT_DENIED = 'denied';
 const COMMERCE_EVENTS = [
   'view_item_list',
   'view_item',
@@ -111,7 +107,7 @@ const dialog = createArgumentsQueue('dialog', 'dialogLayer');
 const isYes = (value) => value === true || value === 'true';
 
 const reportConsent = (granted) => {
-  dialog(CONSENT_COMMAND, granted ? CONSENT_GRANTED : CONSENT_DENIED);
+  dialog('consent', granted);
 };
 
 // templateStorage lives as long as the page: the consent listener goes once.
@@ -136,22 +132,30 @@ const track = (event) => {
     });
   }
   parameters.raw = { event: event, ecommerce: ecommerce };
-  dialog(EVENT_COMMAND, event, parameters);
+  dialog('track', event, parameters, SOURCE);
 };
 
-// Sent on every firing: a variable may give another product after a URL change.
-dialog(CONFIG_COMMAND, {
-  apiKey: data.apiKey,
-  productId: data.productId,
-  hideDialog: isYes(data.hideDialog),
-  producer: PRODUCER,
-});
+const trackingOnly = isYes(data.trackingOnly);
+dialog('init', { apiKey: data.apiKey, source: SOURCE });
 setUpConsent();
 const event = copyFromDataLayer('event');
 if (COMMERCE_EVENTS.indexOf(event) !== -1) {
   track(event);
 }
-injectScript(SCRIPT_URL, data.gtmOnSuccess, data.gtmOnFailure, SCRIPT_URL);
+
+if (trackingOnly) {
+  injectScript(TRACKER_URL, data.gtmOnSuccess, data.gtmOnFailure, TRACKER_URL);
+  return;
+}
+
+// The product variable may change after navigation, even after the loader has run.
+dialog('config', { apiKey: data.apiKey, productId: data.productId });
+
+// Give the tracker a head start without making the surfaces depend on it loading.
+const loadDialog = () => {
+  injectScript(DIALOG_URL, data.gtmOnSuccess, data.gtmOnFailure, DIALOG_URL);
+};
+injectScript(TRACKER_URL, loadDialog, loadDialog, TRACKER_URL);
 
 
 ___WEB_PERMISSIONS___
@@ -169,6 +173,10 @@ ___WEB_PERMISSIONS___
           "value": {
             "type": 2,
             "listItem": [
+              {
+                "type": 1,
+                "string": "https://cdn.askdialog.com/assets/tracker.js"
+              },
               {
                 "type": 1,
                 "string": "https://cdn.askdialog.com/assets/dialog.js"

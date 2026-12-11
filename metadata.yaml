@@ -1,6 +1,8 @@
 homepage: "https://www.askdialog.com"
 documentation: "https://docs.askdialog.com/installation/google-tag-manager"
 versions:
+  - sha: 70d2618e92848f31e4642f86112b61a717ff7b0d
+    changeNotes: Adds Tracking only and sends GA4 e-commerce events through the Dialog storefront tracker.
   - sha: 3ef7fbbe320c35f6b25a269c5f168fde6f9974f8
     changeNotes: Removes the Staging and Disable add-to-cart fields; the tag always loads Dialog's production script.
   - sha: 2527023c97201ac01a4d07e30ed67d1460cd6eec
