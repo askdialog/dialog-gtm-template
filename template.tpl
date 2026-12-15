@@ -78,7 +78,7 @@ ___SANDBOXED_JS_FOR_WEB_TEMPLATE___
 const Object = require('Object');
 const addConsentListener = require('addConsentListener');
 const copyFromDataLayer = require('copyFromDataLayer');
-const createArgumentsQueue = require('createArgumentsQueue');
+const createQueue = require('createQueue');
 const getType = require('getType');
 const injectScript = require('injectScript');
 const isConsentGranted = require('isConsentGranted');
@@ -101,13 +101,13 @@ const COMMERCE_EVENTS = [
   'purchase',
 ];
 
-const dialog = createArgumentsQueue('dialog', 'dialogLayer');
+const push = createQueue('dialogDataLayer');
 
 // A variable fed to a Yes/No field can return a boolean or a string.
 const isYes = (value) => value === true || value === 'true';
 
 const reportConsent = (granted) => {
-  dialog('consent', granted);
+  push(['consent', granted]);
 };
 
 // templateStorage lives as long as the page: the consent listener goes once.
@@ -132,11 +132,11 @@ const track = (event) => {
     });
   }
   parameters.raw = { event: event, ecommerce: ecommerce };
-  dialog('track', event, parameters, SOURCE);
+  push(['event', event, parameters, SOURCE]);
 };
 
 const trackingOnly = isYes(data.trackingOnly);
-dialog('init', { apiKey: data.apiKey, source: SOURCE });
+push(['init', { apiKey: data.apiKey, source: SOURCE }]);
 setUpConsent();
 const event = copyFromDataLayer('event');
 if (COMMERCE_EVENTS.indexOf(event) !== -1) {
@@ -149,7 +149,7 @@ if (trackingOnly) {
 }
 
 // The product variable may change after navigation, even after the loader has run.
-dialog('config', { apiKey: data.apiKey, productId: data.productId });
+push(['config', { apiKey: data.apiKey, productId: data.productId }]);
 
 // Give the tracker a head start without making the surfaces depend on it loading.
 const loadDialog = () => {
@@ -316,46 +316,7 @@ ___WEB_PERMISSIONS___
                 "mapValue": [
                   {
                     "type": 1,
-                    "string": "dialog"
-                  },
-                  {
-                    "type": 8,
-                    "boolean": true
-                  },
-                  {
-                    "type": 8,
-                    "boolean": true
-                  },
-                  {
-                    "type": 8,
-                    "boolean": false
-                  }
-                ]
-              },
-              {
-                "type": 3,
-                "mapKey": [
-                  {
-                    "type": 1,
-                    "string": "key"
-                  },
-                  {
-                    "type": 1,
-                    "string": "read"
-                  },
-                  {
-                    "type": 1,
-                    "string": "write"
-                  },
-                  {
-                    "type": 1,
-                    "string": "execute"
-                  }
-                ],
-                "mapValue": [
-                  {
-                    "type": 1,
-                    "string": "dialogLayer"
+                    "string": "dialogDataLayer"
                   },
                   {
                     "type": 8,
