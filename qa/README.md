@@ -1,5 +1,27 @@
 # GTM storefront baseline
 
+## Replay the template decisions
+
+From the repository root with Node.js 22 or later, run `node --test qa/template.test.mjs`. No dependencies, CDN downloads or analytics requests are needed. The runner executes the local template’s JavaScript with simulated GTM APIs. It observes commands in `dialogDataLayer` and script requests, not network delivery or GTM container permissions.
+
+The latest revision listed in `metadata.yaml` (`469d9c1`) and `main` at `530a6a6` contained identical templates. To run the same checks against that revision from a checkout with history:
+
+```sh
+sample=$(mktemp -d)
+git show 469d9c16d7ee044c5e5669dd53d8b5ce2eff52cc:template.tpl > "$sample/template.tpl"
+cp qa/template.test.mjs "$sample/"
+(cd "$sample" && node --test template.test.mjs)
+```
+
+| First trigger | Queued commands in order | Script requests on success |
+|---|---|---|
+| Full | init, consent, config | tracker.js then dialog.js |
+| Tracking only | init, consent | tracker.js |
+
+An initialization trigger and a history change alone queue no commerce commands. Page views come from the storefront tracker. For a page-view-only installation, inspect the merchant’s GA4 push first, then the GTM trigger and the corresponding `event` command, then consent and the collector request. The template queues a supported action even when consent is denied. A queued command does not prove delivery.
+
+For each of the nine supported commerce actions the template copies the current ecommerce object into the event parameters and preserves the raw push. The replay distinguishes a fresh object from a merged model by putting a list ID on the first action only.
+
 ## Custom SDK with Tracking only
 
 Observed on 27 December 2026 with template `469d9c1` and the SDK and tracker built from [dialog-components b6e10c5](https://github.com/askdialog/dialog-components/commit/b6e10c5f1cf2ef2383054b78ba78ec48dcc2dd85). This is an offline reproduction of current behavior. A duplicate below is a known gap.

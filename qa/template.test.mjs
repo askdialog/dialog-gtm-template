@@ -98,3 +98,10 @@ test('one consent listener spans product changes and repeated commerce triggers'
   assert.deepEqual(shop.layer.filter(([type]) => type === 'event').map(([, name]) => name),
     ['add_to_cart', 'add_to_cart']);
 });
+
+test('initialization and navigation alone never synthesize store actions', () => {
+  const shop = page(true, true);
+  shop.fire();
+  shop.fire({ event: 'gtm.historyChange' });
+  assert.deepEqual(shop.layer.map(([type]) => type), ['init', 'consent', 'init']);
+});
