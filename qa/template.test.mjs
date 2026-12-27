@@ -81,3 +81,20 @@ test('each supported action carries only the latest ecommerce fields and the raw
   });
   assert.deepEqual(shop.layer.filter(([action]) => action === 'event'), expected);
 });
+
+test('one consent listener spans product changes and repeated commerce triggers', () => {
+  const shop = page(false, true);
+  shop.fire({ productId: 'A' });
+  shop.fire({ event: 'gtm.historyChange', productId: 'B' });
+  const add = { event: 'add_to_cart', productId: 'B', ecommerce: { items: [{ item_id: 'B' }] } };
+  shop.fire(add);
+  shop.fire(add);
+  shop.consent(false);
+  assert.deepEqual(shop.layer.filter(([type]) => type === 'consent'), [
+    ['consent', true], ['consent', false],
+  ]);
+  assert.deepEqual(shop.layer.filter(([type]) => type === 'config').map(([, p]) => p.productId),
+    ['A', 'B', 'B', 'B']);
+  assert.deepEqual(shop.layer.filter(([type]) => type === 'event').map(([, name]) => name),
+    ['add_to_cart', 'add_to_cart']);
+});
