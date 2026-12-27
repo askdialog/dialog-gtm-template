@@ -5,3 +5,5 @@ The Dialog tag template for the [Google Tag Manager Community Template Gallery](
 Setup guide: https://docs.askdialog.com/installation/google-tag-manager
 
 This repository is the template's only source: `template.tpl` is the template itself, and each published version is a commit listed in `metadata.yaml`.
+
+[Replay the storefront tracking baseline](qa/README.md)
