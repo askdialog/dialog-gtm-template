@@ -15,6 +15,7 @@ function page(trackingOnly, granted) {
   const listeners = [];
   const scripts = [];
   const layer = [];
+  let merged = {};
   const api = {
     Object,
     templateStorage: { getItem: key => storage.get(key), setItem: (key, value) => storage.set(key, value) },
@@ -35,7 +36,9 @@ function page(trackingOnly, granted) {
   return {
     layer, scripts,
     fire({ event = 'gtm.init', productId, ecommerce } = {}) {
-      api.copyFromDataLayer = key => ({ event, ecommerce })[key];
+      merged = { ...merged, ...ecommerce };
+      api.copyFromDataLayer = (key, version) =>
+        ({ event, ecommerce: version === 1 ? ecommerce : merged })[key];
       run(name => api[name], { apiKey, productId, trackingOnly, gtmOnSuccess() {} });
     },
     consent(next) {
@@ -62,3 +65,19 @@ for (const trackingOnly of ['true', 'false']) {
     });
   }
 }
+
+test('each supported action carries only the latest ecommerce fields and the raw push', () => {
+  const events = [
+    'view_item_list', 'view_item', 'add_to_cart', 'remove_from_cart', 'view_cart',
+    'begin_checkout', 'add_shipping_info', 'add_payment_info', 'purchase',
+  ];
+  const shop = page(true, true);
+  const expected = events.map((event, index) => {
+    const ecommerce = { items: [{ item_id: String(index) }] };
+    if (event === 'view_item_list') ecommerce.item_list_id = 'list';
+    if (event === 'purchase') ecommerce.transaction_id = 'order';
+    shop.fire({ event, ecommerce });
+    return ['event', event, { ...ecommerce, raw: { event, ecommerce } }, 'gtm'];
+  });
+  assert.deepEqual(shop.layer.filter(([action]) => action === 'event'), expected);
+});
