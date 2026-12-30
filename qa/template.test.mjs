@@ -29,29 +29,35 @@ test('each supported action carries only the latest ecommerce fields and the raw
   const expected = events.map((event, index) => {
     const ecommerce = { items: [{ item_id: String(index) }] };
     if (event === 'view_item_list') ecommerce.item_list_id = 'list';
-    if (event === 'purchase') ecommerce.transaction_id = 'order';
+    if (event === 'purchase') Object.assign(ecommerce, { transaction_id: 'order', value: 42, currency: 'EUR' });
     shop.fire({ event, ecommerce });
     return ['event', event, { ...ecommerce, raw: { event, ecommerce } }, 'gtm'];
   });
   assert.deepEqual(shop.layer.filter(([action]) => action === 'event'), expected);
 });
 
-test('one consent listener spans product changes and repeated commerce triggers', () => {
-  const shop = page(false, true);
-  shop.fire({ productId: 'A' });
-  shop.fire({ event: 'gtm.historyChange', productId: 'B' });
-  const add = { event: 'add_to_cart', productId: 'B', ecommerce: { items: [{ item_id: 'B' }] } };
-  shop.fire(add);
-  shop.fire(add);
-  shop.consent(false);
-  assert.deepEqual(shop.layer.filter(([type]) => type === 'consent'), [
-    ['consent', true], ['consent', false],
-  ]);
-  assert.deepEqual(shop.layer.filter(([type]) => type === 'config').map(([, p]) => p.productId),
-    ['A', 'B', 'B', 'B']);
-  assert.deepEqual(shop.layer.filter(([type]) => type === 'event').map(([, name]) => name),
-    ['add_to_cart', 'add_to_cart']);
-});
+for (const trackingOnly of [true, false]) {
+  test(`one listener forwards consent changes across repeated triggers (tracking only: ${trackingOnly})`, () => {
+    const shop = page(trackingOnly, false);
+    shop.fire({ productId: 'A' });
+    shop.fire({ event: 'gtm.historyChange', productId: 'B' });
+    shop.consent(true);
+    const add = { event: 'add_to_cart', productId: 'B', ecommerce: { items: [{ item_id: 'B' }] } };
+    shop.fire(add);
+    shop.fire(add);
+    shop.consent(false);
+    shop.fire({ event: 'view_cart', productId: 'B', ecommerce: add.ecommerce });
+    shop.consent(true);
+
+    assert.deepEqual(shop.layer.filter(([type]) => type === 'consent'), [
+      ['consent', false], ['consent', true], ['consent', false], ['consent', true],
+    ]);
+    assert.deepEqual(shop.layer.filter(([type]) => type === 'config').map(([, p]) => p.productId),
+      trackingOnly ? [] : ['A', 'B', 'B', 'B', 'B']);
+    assert.deepEqual(shop.layer.filter(([type]) => type === 'event').map(([, name]) => name),
+      ['add_to_cart', 'add_to_cart', 'view_cart']);
+  });
+}
 
 test('initialization and navigation alone never synthesize store actions', () => {
   const shop = page(true, true);
