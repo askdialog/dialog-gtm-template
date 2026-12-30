@@ -1,58 +1,12 @@
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
-import { compileFunction } from 'node:vm';
-
-const template = readFileSync('template.tpl', 'utf8');
-const source = template.split('___SANDBOXED_JS_FOR_WEB_TEMPLATE___')[1].split('___WEB_PERMISSIONS___')[0];
-const run = compileFunction(source, ['require', 'data'], { filename: 'template.tpl' });
-const apiKey = 'demo';
-const tracker = 'https://cdn.askdialog.com/assets/tracker.js';
-const loader = 'https://cdn.askdialog.com/assets/dialog.js';
-
-function page(trackingOnly, granted) {
-  const storage = new Map();
-  const listeners = [];
-  const scripts = [];
-  const layer = [];
-  let merged = {};
-  const api = {
-    Object,
-    templateStorage: { getItem: key => storage.get(key), setItem: (key, value) => storage.set(key, value) },
-    createQueue: name => {
-      assert.equal(name, 'dialogDataLayer');
-      return command => layer.push(command);
-    },
-    injectScript: (url, success) => {
-      scripts.push(url);
-      success();
-    },
-    getType: value => typeof value,
-    isConsentGranted: type => type === 'analytics_storage' && granted,
-    addConsentListener: (type, listener) => {
-      if (type === 'analytics_storage') listeners.push(listener);
-    },
-  };
-  return {
-    layer, scripts,
-    fire({ event = 'gtm.init', productId, ecommerce } = {}) {
-      merged = { ...merged, ...ecommerce };
-      api.copyFromDataLayer = (key, version) =>
-        ({ event, ecommerce: version === 1 ? ecommerce : merged })[key];
-      run(name => api[name], { apiKey, productId, trackingOnly, gtmOnSuccess() {} });
-    },
-    consent(next) {
-      granted = next;
-      listeners.forEach(listener => listener('analytics_storage', next));
-    },
-  };
-}
+import { apiKey, loader, page, tracker } from './gtm.mjs';
 
 for (const trackingOnly of ['true', 'false']) {
   for (const granted of [true, false]) {
     test(`Tracking only ${trackingOnly}, analytics initially ${granted ? 'granted' : 'denied'}`, () => {
       const shop = page(trackingOnly, granted);
-      shop.fire({ productId: 'A' });
+      assert.equal(shop.fire({ productId: 'A' }), 'success');
       shop.consent(!granted);
       const full = trackingOnly === 'false';
       assert.deepEqual(shop.scripts, full ? [tracker, loader] : [tracker]);
@@ -104,4 +58,16 @@ test('initialization and navigation alone never synthesize store actions', () =>
   shop.fire();
   shop.fire({ event: 'gtm.historyChange' });
   assert.deepEqual(shop.layer.map(([type]) => type), ['init', 'consent', 'init']);
+});
+
+test('a blocked tracker allows the full loader to start but fails a tracking-only tag', () => {
+  const inject = (url, success, failure) => url === tracker ? failure() : success();
+  const full = page(false, true, { inject });
+  assert.equal(full.fire({ productId: 'A' }), 'success');
+  assert.deepEqual(full.scripts, [tracker, loader]);
+  assert.deepEqual(full.layer.at(-1), ['config', { apiKey, productId: 'A' }]);
+
+  const tracking = page(true, true, { inject });
+  assert.equal(tracking.fire(), 'failure');
+  assert.deepEqual(tracking.scripts, [tracker]);
 });

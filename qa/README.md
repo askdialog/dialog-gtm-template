@@ -9,7 +9,7 @@ The latest revision listed in `metadata.yaml` (`469d9c1`) and `main` at `530a6a6
 ```sh
 sample=$(mktemp -d)
 git show 469d9c16d7ee044c5e5669dd53d8b5ce2eff52cc:template.tpl > "$sample/template.tpl"
-cp qa/template.test.mjs "$sample/"
+cp qa/gtm.mjs qa/template.test.mjs "$sample/"
 (cd "$sample" && node --test template.test.mjs)
 ```
 
@@ -40,3 +40,18 @@ To repeat, use a fresh HTTPS page or jsdom context per row, deny external reques
 | Add via GTM | Denied | No envelopes | No envelopes |
 
 The two adds carry different storefront producers, `gtm` and `sdk`. Sharing the tracker does not deduplicate two reports of the same store action. Firing the template twice for an add also queues two commands. In full mode each trigger refreshes the product ID, while the initial consent report and listener are installed once per page.
+
+## Replay against local browser bundles
+
+Use a temporary folder with jsdom available (checked with Node 26 and jsdom 30.1.3). This optional replay executes local scripts in jsdom, stubs the remote configuration and collector, and leaves external resources disabled. It checks the assistant container, product ID and script request. It does not render the assistant or contact a store.
+
+```sh
+sample=$(mktemp -d)
+npm install --prefix "$sample" --ignore-scripts jsdom@30.1.3
+cp qa/{gtm,replay}.mjs "$sample/"
+node "$sample/replay.mjs" /path/to/tracker.js /path/to/dialog.js
+git show 469d9c1:template.tpl > "$sample/template.tpl"
+(cd "$sample" && node replay.mjs /path/to/tracker.js /path/to/dialog.js)
+```
+
+On 30 December 2026 both templates passed with both loaders (dialog-ecom `7ba84bccdf` and `0b0c7ba9ca`) and both trackers (dialog-components `b6e10c5` and tracker 0.6.2). Full mode requested the assistant once and updated its product from A to B after a history change. Tracking only requested no UI. Both yielded one GTM page view. The older loader appended an extra `init` in full mode without another page view.
