@@ -9,7 +9,7 @@ The latest revision listed in `metadata.yaml` (`469d9c1`) and `main` at `530a6a6
 ```sh
 sample=$(mktemp -d)
 git show 469d9c16d7ee044c5e5669dd53d8b5ce2eff52cc:template.tpl > "$sample/template.tpl"
-cp qa/template.test.mjs "$sample/"
+cp qa/gtm.mjs qa/template.test.mjs "$sample/"
 (cd "$sample" && node --test template.test.mjs)
 ```
 
@@ -22,9 +22,9 @@ An initialization trigger and a history change alone queue no commerce commands.
 
 For each of the nine supported commerce actions the template copies the current ecommerce object into the event parameters and preserves the raw push. The replay distinguishes a fresh object from a merged model by putting a list ID on the first action only.
 
-## Custom SDK with Tracking only
+## Earlier SDK with Tracking only
 
-Observed on 27 December 2026 with template `469d9c1` and the SDK and tracker built from [dialog-components b6e10c5](https://github.com/askdialog/dialog-components/commit/b6e10c5f1cf2ef2383054b78ba78ec48dcc2dd85). This is an offline reproduction of current behavior. A duplicate below is a known gap.
+Observed on 27 December 2026 with template `469d9c1` and the SDK and tracker built from [dialog-components b6e10c5](https://github.com/askdialog/dialog-components/commit/b6e10c5f1cf2ef2383054b78ba78ec48dcc2dd85). This offline reproduction predates explicit commerce ownership.
 
 To repeat, use a fresh HTTPS page or jsdom context per row, deny external requests, serve the local bundles and intercept the storefront collector with a 202 response. Count envelopes inside batches. Use one API key and default page views. Keep the assistant script blocked.
 
@@ -40,3 +40,28 @@ To repeat, use a fresh HTTPS page or jsdom context per row, deny external reques
 | Add via GTM | Denied | No envelopes | No envelopes |
 
 The two adds carry different storefront producers, `gtm` and `sdk`. Sharing the tracker does not deduplicate two reports of the same store action. Firing the template twice for an add also queues two commands. In full mode each trigger refreshes the product ID, while the initial consent report and listener are installed once per page.
+
+## Replay against local browser bundles
+
+Use a temporary folder with jsdom available (checked with Node 26 and jsdom 30.1.3). This optional replay executes local scripts in jsdom, stubs the remote configuration and collector, and leaves external resources disabled. It checks the assistant container, product ID and script request. It does not render the assistant or contact a store.
+
+```sh
+sample=$(mktemp -d)
+npm install --prefix "$sample" --ignore-scripts jsdom@30.1.3
+cp qa/gtm.mjs qa/replay.mjs "$sample/"
+node "$sample/replay.mjs" /path/to/tracker.js /path/to/dialog.js
+git show 469d9c1:template.tpl > "$sample/template.tpl"
+(cd "$sample" && node replay.mjs /path/to/tracker.js /path/to/dialog.js)
+```
+
+On 30 December 2026 both templates passed with both loaders (dialog-ecom `7ba84bccdf` and `0b0c7ba9ca`) and both trackers (dialog-components `b6e10c5` and tracker 0.6.2). Full mode requested the assistant once and updated its product from A to B after a history change. Tracking only requested no UI. Both yielded one GTM page view. The older loader appended an extra `init` in full mode without another page view.
+
+Pass a local SDK browser bundle exposing `DialogSDK.createDialog` as a third path to replay shared ownership with tracker 0.6.2. The script prints the shared queue on the left and the intercepted envelopes on the right. With SDK 3.25.0 and 3.26.0, in both modes, GTM initialized first and produced one page view per replay.
+
+| Tracking setup | GA4 pushes reaching the template | SDK calls | Commerce envelopes |
+|---|---|---|---|
+| GTM alone | Two identical adds and a purchase | None | Two GTM adds and one GTM purchase |
+| SDK assigns commerce to GTM and purchase to the SDK | Two identical adds and a purchase | Same actions and a cart view | Two GTM adds and one SDK purchase |
+| No explicit profile | None | Cart view | One SDK cart view |
+
+The template still forwards the purchase as a GTM command. The shared tracker selects the producer. With the explicit profile, a missing GA4 cart view stays missing. A GTM page view alone never assigns commerce ownership.
